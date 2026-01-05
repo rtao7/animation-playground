@@ -61,18 +61,37 @@ const edgesMaterial = new THREE.LineBasicMaterial({
   linewidth: 2,
 });
 
+// Performance: Cache for shared geometries to avoid cloning
+const geometryCache = new Map();
+
 // Function to add outline to a mesh with enhanced black outline effect
 const addOutline = (mesh) => {
-  const outlineGeometry = mesh.geometry.clone();
-  const outlineMesh = new THREE.Mesh(outlineGeometry, outlineMaterial.clone());
+  // Reuse geometry if already processed (for cloned meshes)
+  let outlineGeometry;
+  const cacheKey = mesh.geometry.uuid;
+  if (geometryCache.has(cacheKey + "_outline")) {
+    outlineGeometry = geometryCache.get(cacheKey + "_outline");
+  } else {
+    outlineGeometry = mesh.geometry.clone();
+    geometryCache.set(cacheKey + "_outline", outlineGeometry);
+  }
+  const outlineMesh = new THREE.Mesh(outlineGeometry, outlineMaterial);
   outlineMesh.scale.multiplyScalar(1.03); // Thinner outline
   mesh.add(outlineMesh);
 };
 
 // Function to add edges to a mesh
 const addEdges = (mesh) => {
-  const edges = new THREE.EdgesGeometry(mesh.geometry, 6); // 6 = angle threshold in degrees (lower = more edges, needed for rounded corners)
-  const edgesLine = new THREE.LineSegments(edges, edgesMaterial.clone());
+  // Cache edge geometries to avoid recreating them
+  const cacheKey = mesh.geometry.uuid;
+  let edges;
+  if (geometryCache.has(cacheKey + "_edges")) {
+    edges = geometryCache.get(cacheKey + "_edges");
+  } else {
+    edges = new THREE.EdgesGeometry(mesh.geometry, 6); // 6 = angle threshold in degrees (lower = more edges, needed for rounded corners)
+    geometryCache.set(cacheKey + "_edges", edges);
+  }
+  const edgesLine = new THREE.LineSegments(edges, edgesMaterial);
   mesh.add(edgesLine);
 };
 
@@ -94,7 +113,7 @@ const convertTo2DArt = (model) => {
               color: 0xff0000,
               map: originalMaterial.map,
             })
-          : artMaterial.clone();
+          : artMaterial; // Use shared material instead of cloning
       }
       addOutline(child);
       addEdges(child);
@@ -179,8 +198,10 @@ gltfLoader.load(
     // Performance: Process base model once, then clone (faster)
     convertTo2DArt(model);
 
+    // Performance: Use instance-based approach or shallow clone with shared geometries
     positions.forEach((pos) => {
-      const clonedCube = model.clone(true); // Deep clone
+      // Shallow clone (faster) - geometries and materials are shared
+      const clonedCube = model.clone(false);
       clonedCube.position.set(pos[0], pos[1], pos[2]);
       cubeGroup.add(clonedCube); // Add to group instead of scene
     });
@@ -242,8 +263,8 @@ gltfLoader.load(
     const fallbackMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
     positions.forEach((pos) => {
-      // Reuse geometry instead of creating new one each time
-      const cube = new THREE.Mesh(fallbackGeometry, fallbackMaterial.clone());
+      // Reuse geometry and material instead of creating new ones
+      const cube = new THREE.Mesh(fallbackGeometry, fallbackMaterial);
       cube.position.set(pos[0], pos[1], pos[2]);
       addOutline(cube);
       addEdges(cube);
