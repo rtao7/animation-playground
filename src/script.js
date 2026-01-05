@@ -195,14 +195,14 @@ gltfLoader.load(
       [(cubeSize + 0.2) / 2, (cubeSize + 0.2) / 2, (cubeSize + 0.2) / 2],
     ];
 
-    // Performance: Process base model once, then clone (faster)
-    convertTo2DArt(model);
-
-    // Performance: Use instance-based approach or shallow clone with shared geometries
+    // Performance: Clone first (shallow clone shares geometries/materials), then process each
+    // This avoids circular references from shared children
     positions.forEach((pos) => {
-      // Shallow clone (faster) - geometries and materials are shared
+      // Shallow clone (faster) - geometries and materials are shared, but structure is unique
       const clonedCube = model.clone(false);
       clonedCube.position.set(pos[0], pos[1], pos[2]);
+      // Process each clone individually to add outlines/edges (each gets its own children)
+      convertTo2DArt(clonedCube);
       cubeGroup.add(clonedCube); // Add to group instead of scene
     });
 
